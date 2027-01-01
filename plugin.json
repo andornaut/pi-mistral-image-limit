@@ -1,0 +1,7 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "andornaut.mistral-image-limit",
+  "version": "0.1.0",
+  "title": "Pi Mistral image limit",
+  "description": "Shared Pi and Pi Roam workaround that caps Mistral image payloads per request."
+}

@@ -1,0 +1,22 @@
+gitignore: true
+
+globs:
+  - "**/*.md"
+
+ignores:
+  - "**/node_modules/**"
+  - ".worktrees/**"
+  - ".agents/**"
+  - ".claude/**"
+  - AGENTS.md
+  - CLAUDE.md
+  - GEMINI.md
+
+config:
+  # The documented tool-error prefix has a significant trailing space.
+  MD038: false
+  MD013: false
+  MD024:
+    siblings_only: true
+  MD055: false
+  MD060: false

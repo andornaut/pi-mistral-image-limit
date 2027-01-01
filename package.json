@@ -1,0 +1,67 @@
+{
+  "name": "@andornaut/pi-mistral-image-limit",
+  "version": "0.1.0",
+  "description": "Shared Pi and Pi Roam workaround that caps Mistral image payloads per request.",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "pi-roam",
+    "pi-roam-plugin",
+    "mistral",
+    "images"
+  ],
+  "pi": {
+    "extensions": [
+      "./pi.ts"
+    ]
+  },
+  "type": "module",
+  "exports": {
+    "./mistral-image-limit": "./mistral-image-limit.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "*.ts",
+    "plugin.json",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-roam": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-ai": {
+      "optional": true
+    },
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-roam": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-roam": "1.12.0",
+    "@eslint/js": "^9.39.5",
+    "@types/node": "26.6.12",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "prettier": "3.10.3",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-7": "npm:typescript@7.1.2",
+    "typescript-eslint": "^8.77.0"
+  },
+  "scripts": {
+    "format": "prettier --write . && eslint --fix .",
+    "lint": "prettier --check . && eslint --max-warnings 0 .",
+    "check": "node node_modules/typescript-7/bin/tsc -p . && npm run lint && pi-roam plugin check .",
+    "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+    "prepublishOnly": "npm run check && npm test"
+  }
+}
