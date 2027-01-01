@@ -9,7 +9,8 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { syncBuiltinESMExports } from "node:module";
+import os, { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -255,6 +256,28 @@ function imageCount(payload: unknown): number {
   return count;
 }
 
+function provideOsIdentity(homedir: string): () => void {
+  const original = os.userInfo;
+  try {
+    original();
+    return () => undefined;
+  } catch {
+    // Pi Roam's test server needs an identity when the UID has no passwd entry.
+    os.userInfo = (() => ({
+      username: "packed-install",
+      uid: process.getuid?.() ?? -1,
+      gid: process.getgid?.() ?? -1,
+      shell: "",
+      homedir,
+    })) as typeof os.userInfo;
+    syncBuiltinESMExports();
+    return () => {
+      os.userInfo = original;
+      syncBuiltinESMExports();
+    };
+  }
+}
+
 test(
   "the packed package installs and loads in standalone Pi and isolated Pi Roam",
   { timeout: 120_000 },
@@ -266,6 +289,7 @@ test(
       (key) => [key, process.env[key]] as const,
     );
     const originalFetch = globalThis.fetch;
+    let restoreOsIdentity: () => void = () => undefined;
 
     try {
       const packDir = join(temp, "pack");
@@ -499,6 +523,7 @@ test(
         "Pi Roam reported packed plugin check errors",
       );
 
+      restoreOsIdentity = provideOsIdentity(isolatedHome);
       const { testPlugin, testServer } =
         await import("@earendil-works/pi-roam/v1/testing");
       const { BACKGROUND_CONTEXT, defineFacet } =
@@ -646,6 +671,7 @@ test(
       }
       assert.equal(fetchCalls, 0, "Loading made a fetch call");
     } finally {
+      restoreOsIdentity();
       // The test has no concurrent fetch writers; restore its stub after loaders close.
       // eslint-disable-next-line require-atomic-updates
       globalThis.fetch = originalFetch;

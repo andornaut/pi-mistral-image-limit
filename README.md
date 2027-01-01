@@ -68,11 +68,10 @@ The packed-install test also executes the standalone factory and loads the Roam 
 ## Verification
 
 ```sh
-scratch=$(mktemp -d)
-STOCK_OUTPUT_DIR="$scratch/output" make check
+make check
 ```
 
-`STOCK_OUTPUT_DIR` makes the helper use the caller's nonroot UID and create a missing output directory with caller ownership. The packed Roam test needs that UID's passwd entry for `os.userInfo()`. The gate runs in filesystem-isolated, nonroot containers with at most 4 GiB memory each. It covers static checks, boundary and adapter tests, the real pi-ai serializer with injected fetch, real pi-durable retry with unchanged stored history, packed installation and loading in both hosts, markdownlint, ShellCheck, and the npm package dry run. Provider tests are offline. See [docs/container-checks.md](docs/container-checks.md).
+The packed-install test supplies an OS identity when the container UID has no passwd entry. The gate runs in filesystem-isolated, nonroot containers with at most 4 GiB memory each. It covers static checks, boundary and adapter tests, the real pi-ai serializer with injected fetch, real pi-durable retry with unchanged stored history, packed installation and loading in both hosts, markdownlint, ShellCheck, and the npm package dry run. Provider tests are offline. See [docs/container-checks.md](docs/container-checks.md).
 
 ## Releasing
 
