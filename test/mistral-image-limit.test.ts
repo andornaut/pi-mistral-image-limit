@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import {
+  isMistralImageLimitModel,
+  limitMistralImages,
   MISTRAL_IMAGE_LIMIT,
   MISTRAL_IMAGE_OMISSION_BLOCK,
   MISTRAL_IMAGE_PLACEHOLDER,
-  isMistralImageLimitModel,
-  limitMistralImages,
 } from "../mistral-image-limit.ts";
 
 interface Chunk {
@@ -320,7 +321,7 @@ const malformedCases: Array<{
   },
 ];
 
-for (const { name, payload, path } of malformedCases) {
+for (const { name, path, payload } of malformedCases) {
   test(`rejects ${name} with a descriptive payload path`, () => {
     assert.throws(
       () => limitMistralImages(payload),
@@ -473,7 +474,7 @@ const toolTextCases = [
   },
 ];
 
-for (const { original, expected } of toolTextCases) {
+for (const { expected, original } of toolTextCases) {
   test(`corrects exact tool text "${original}" when all its images are omitted`, () => {
     const providerOptions = { cache: false };
     const toolText = textChunk(original, { providerOptions });
@@ -515,7 +516,7 @@ const mixedToolTextCases = [
   },
 ];
 
-for (const { name, makeText } of mixedToolTextCases) {
+for (const { makeText, name } of mixedToolTextCases) {
   test(`does not correct ${name} when all tool images are omitted`, () => {
     const originalText = makeText();
     const payload = makePayload([

@@ -7,7 +7,7 @@ WORKAROUND for [earendil-works/pi#10162](https://github.com/earendil-works/pi/is
 - At 100 or fewer images, the payload is returned unchanged.
 - Above 100 images, the oldest `ceil((n - 100) / 25) * 25` image chunks become the constant text placeholder `[image omitted]`. Each request retains 76 to 100 images.
 - Message order and count, IDs, tool calls, unrelated content, and the input payload are preserved. A second pass is a no-op, and appending images within one 25-image block keeps the existing prefix stable.
-- Exact image-only tool text `(see attached image)` is corrected only when all images in that tool message are omitted. The `[tool error] ` prefix is preserved.
+- Exact image-only tool text `(see attached image)` is corrected only when all images in that tool message are omitted. The `[tool error]` prefix and its following space are preserved.
 - Malformed or unrecognized matching payloads throw a descriptive `TypeError`. Standalone Pi and Pi Roam report hook errors and skip the hook, so the original request fails open.
 
 The package carries both host manifests: standalone Pi reads `pi.extensions` from `package.json`, and Pi Roam reads `plugin.json` and `worker.ts`.
@@ -37,11 +37,11 @@ The packed-install test also executes the standalone factory and loads the Roam 
 ## Limitations
 
 - Omitted older images are unavailable to the model. The placeholder preserves position, not image content.
-- Hooks run in host install order. A later hook can add images after this cap, and Roam's image fitting runs last.
+- Pi hooks run in extension load order. Roam hooks compose in plugin-name order, with later additions appended. A later before-provider hook can add images after this cap.
 - Standalone Pi also requires `payload.model === ctx.model.id`. Routed standalone requests can therefore be missed.
 - Child sessions and subagents depend on inheriting or separately loading this package's resources.
 - The validated internal pre-wire payload shape can change across Pi upgrades. Unknown shapes are reported and the hook fails open.
-- Roam compaction can bypass this generation hook. Compaction or branching can also move the prompt-cache boundary; cache keys are unchanged, so cache reuse can change.
+- Roam compaction bypasses this generation hook but sends serialized text without images, so it cannot exceed this image cap. Compaction or branching can move the prompt-cache boundary; cache keys are unchanged, so cache reuse can change.
 - This is an image-count limit only. Byte size, per-image size, and token limits remain unhandled.
 - Live Mistral validation requires separate explicit approval for the call and its cost.
 
@@ -49,8 +49,7 @@ The packed-install test also executes the standalone factory and loads the Roam 
 
 ```sh
 scratch=$(mktemp -d)
-mkdir -p "$scratch/output"
 STOCK_OUTPUT_DIR="$scratch/output" make check
 ```
 
-`STOCK_OUTPUT_DIR` makes the helper use the caller's nonroot UID. The packed Roam test needs that UID's passwd entry for `os.userInfo()`. The gate runs in filesystem-isolated, nonroot containers with at most 4 GiB memory each. It covers static checks, boundary and adapter tests, the real pi-ai serializer with injected fetch, real pi-durable retry with unchanged stored history, packed installation and loading in both hosts, markdownlint, ShellCheck, and the npm package dry run. Provider tests are offline. See [docs/container-checks.md](docs/container-checks.md).
+`STOCK_OUTPUT_DIR` makes the helper use the caller's nonroot UID and create a missing output directory with caller ownership. The packed Roam test needs that UID's passwd entry for `os.userInfo()`. The gate runs in filesystem-isolated, nonroot containers with at most 4 GiB memory each. It covers static checks, boundary and adapter tests, the real pi-ai serializer with injected fetch, real pi-durable retry with unchanged stored history, packed installation and loading in both hosts, markdownlint, ShellCheck, and the npm package dry run. Provider tests are offline. See [docs/container-checks.md](docs/container-checks.md).

@@ -12,11 +12,12 @@ import {
   type GenerationHooks,
   GenerationTask,
   Harness,
-  type HookApi,
   hook,
+  type HookApi,
+  MemoryStorage,
   type Model,
   type Models,
-  MemoryStorage,
+  type Report,
 } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins } from "@earendil-works/pi-roam/v1/worker/harness";
 
@@ -155,6 +156,64 @@ function offlineModels(fetch: typeof globalThis.fetch): Models {
   });
 }
 
+function completedResponse(): Response {
+  const event = {
+    id: "offline-response",
+    choices: [{ delta: { content: "done" }, finish_reason: "stop" }],
+    usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+  };
+  const sse = `data: ${JSON.stringify(event)}\n\ndata: [DONE]\n\n`;
+  return new Response(sse, {
+    status: 200,
+    headers: { "content-type": "text/event-stream" },
+  });
+}
+
+function openHarness(
+  registry: ReturnType<typeof createRegistry>,
+  fetch: typeof globalThis.fetch,
+  reports: Report[],
+): Promise<Harness> {
+  return Harness.open(
+    new MemoryStorage(),
+    {
+      models: offlineModels(fetch),
+      registry,
+      onReport: (report) => {
+        reports.push(report);
+      },
+      settings: {
+        stream: { maxRetries: 0, timeoutMs: 1000 },
+        retry: {
+          enabled: true,
+          maxRetries: 1,
+          baseDelayMs: 0,
+          maxAgentDelayMs: 0,
+        },
+        compaction: { enabled: false },
+      },
+    },
+    context,
+  );
+}
+
+async function submitImages(harness: Harness) {
+  const root = await harness.root(context, {
+    agent: {
+      model: { provider: "mistral", modelId: "mistral-5-flash" },
+      thinkingLevel: "off",
+      tools: [],
+    },
+  });
+  const content = Array.from({ length: 101 }, () => ({
+    type: "image" as const,
+    data: "AA==",
+    mimeType: "image/png",
+  }));
+  const submission = await root.submit({ type: "input", content }, context);
+  return { root, submission };
+}
+
 it("caps each real durable retry without changing stored history", async () => {
   const contributed = setupWorker();
   assert.equal(contributed.length, 1);
@@ -162,7 +221,7 @@ it("caps each real durable retry without changing stored history", async () => {
   const attempts: Attempt[] = [];
   const pending: Attempt[] = [];
   const wireBodies: ProviderPayload[] = [];
-  const reports: unknown[] = [];
+  const reports: Report[] = [];
 
   const beforeProbe = defineExtension({
     name: "test.mistral-image-limit.before",
@@ -223,22 +282,7 @@ it("caps each real durable retry without changing stored history", async () => {
         statusText: "Internal Server Error",
       });
     }
-    const event = {
-      id: "offline-response",
-      choices: [{ delta: { content: "done" }, finish_reason: "stop" }],
-      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-    };
-    const sse = [
-      "data: " + JSON.stringify(event),
-      "",
-      "data: [DONE]",
-      "",
-      "",
-    ].join(String.fromCharCode(10));
-    return new Response(sse, {
-      status: 200,
-      headers: { "content-type": "text/event-stream" },
-    });
+    return completedResponse();
   };
 
   const registry = createRegistry();
@@ -247,42 +291,10 @@ it("caps each real durable retry without changing stored history", async () => {
     registry.install(extension);
   }
   registry.install(afterProbe);
-  const harness = await Harness.open(
-    new MemoryStorage(),
-    {
-      models: offlineModels(fetch),
-      registry,
-      onReport: (report) => {
-        reports.push(report);
-      },
-      settings: {
-        stream: { maxRetries: 0, timeoutMs: 1000 },
-        retry: {
-          enabled: true,
-          maxRetries: 1,
-          baseDelayMs: 0,
-          maxAgentDelayMs: 0,
-        },
-        compaction: { enabled: false },
-      },
-    },
-    context,
-  );
+  const harness = await openHarness(registry, fetch, reports);
 
   try {
-    const root = await harness.root(context, {
-      agent: {
-        model: { provider: "mistral", modelId: "mistral-5-flash" },
-        thinkingLevel: "off",
-        tools: [],
-      },
-    });
-    const content = Array.from({ length: 101 }, () => ({
-      type: "image" as const,
-      data: "AA==",
-      mimeType: "image/png",
-    }));
-    const submission = await root.submit({ type: "input", content }, context);
+    const { root, submission } = await submitImages(harness);
     const settled = await submission.wait(context);
     assert.equal(settled.status, "done", JSON.stringify(settled));
     assert.deepEqual(reports, []);
@@ -315,6 +327,119 @@ it("caps each real durable retry without changing stored history", async () => {
       storedContent.filter((part) => part.type === "image").length,
       101,
     );
+  } finally {
+    await harness.close(context);
+  }
+});
+
+it("sends the original images when validation rejects a document chunk", async () => {
+  const contributed = setupWorker();
+  const documentUrl = "https://example.invalid/doc";
+  const attempts: {
+    readonly entries: readonly EntryRecord[];
+    readonly images: readonly Chunk[];
+    readonly documentPath: string;
+    readonly payload: ProviderPayload;
+  }[] = [];
+  const afterPayloads: unknown[] = [];
+  const wireBodies: ProviderPayload[] = [];
+  const reports: Report[] = [];
+
+  const beforeProbe = defineExtension({
+    name: "test.mistral-image-limit.before",
+    hooks: [
+      hook(GenerationTask, {
+        beforeProviderRequest: async (request, api) => {
+          const payload = structuredClone(request.payload) as ProviderPayload;
+          const images = structuredClone(chunks(payload));
+          const userIndex = payload.messages.findLastIndex(
+            (message) => message.role === "user",
+          );
+          const content = payload.messages[userIndex]?.content;
+          assert.ok(Array.isArray(content));
+          const documentIndex = content.length;
+          content.push({ type: "document_url", documentUrl });
+          attempts.push({
+            entries: structuredClone(await readEntries(api)),
+            images,
+            documentPath: `payload.messages[${userIndex}].content[${documentIndex}].type`,
+            payload,
+          });
+          return { payload };
+        },
+      }),
+    ],
+  });
+  const afterProbe = defineExtension({
+    name: "test.mistral-image-limit.after",
+    hooks: [
+      hook(GenerationTask, {
+        beforeProviderRequest: (request) => {
+          afterPayloads.push(request.payload);
+          return undefined;
+        },
+      }),
+    ],
+  });
+  const fetch: typeof globalThis.fetch = async (_input, init) => {
+    if (typeof init?.body !== "string") {
+      throw new TypeError("the Mistral request must have a JSON string body");
+    }
+    wireBodies.push(JSON.parse(init.body) as ProviderPayload);
+    return completedResponse();
+  };
+
+  const registry = createRegistry();
+  registry.install(beforeProbe);
+  for (const extension of contributed) {
+    registry.install(extension);
+  }
+  registry.install(afterProbe);
+  const harness = await openHarness(registry, fetch, reports);
+
+  try {
+    const { root, submission } = await submitImages(harness);
+    const settled = await submission.wait(context);
+    assert.equal(settled.status, "done", JSON.stringify(settled));
+
+    assert.equal(attempts.length, 1);
+    const attempt = attempts[0];
+    assert.ok(attempt);
+    assert.equal(attempt.images.length, 101);
+
+    assert.equal(reports.length, 1);
+    const report = reports[0];
+    assert.ok(report?.kind === "extension_error");
+    assert.equal(report.extension, contributed[0]?.name);
+    assert.ok(report.error instanceof TypeError);
+    assert.ok(
+      report.error.message.startsWith(`${attempt.documentPath} `),
+      report.error.message,
+    );
+
+    assert.equal(afterPayloads.length, 1);
+    assert.strictEqual(afterPayloads[0], attempt.payload);
+    assert.equal(wireBodies.length, 1);
+    const body = wireBodies[0];
+    assert.ok(body);
+    assert.deepEqual(chunks(body), [
+      ...attempt.images.map(({ imageUrl, type }) => ({
+        type,
+        image_url: imageUrl,
+      })),
+      { type: "document_url", document_url: documentUrl },
+    ]);
+    assert.equal(imageCount(body), 101);
+    assert.equal(placeholderCount(body), 0);
+
+    const finalEntries = await readEntries(root);
+    const finalById = new Map(
+      finalEntries.map((entry) => [entry.id, entry] as const),
+    );
+    assert.ok(attempt.entries.some((entry) => entry.kind === "pi.user"));
+    for (const entry of attempt.entries) {
+      assert.deepEqual(finalById.get(entry.id), entry);
+    }
   } finally {
     await harness.close(context);
   }

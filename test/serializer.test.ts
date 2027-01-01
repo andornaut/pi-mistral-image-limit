@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type {
-  Context,
-  ImageContent,
-  Model,
-  TextContent,
+
+import {
+  type Context,
+  type ImageContent,
+  type Model,
+  normalizeContext,
+  type TextContent,
 } from "@earendil-works/pi-ai";
-import { normalizeContext } from "@earendil-works/pi-ai";
 import { stream } from "@earendil-works/pi-ai/api/mistral-conversations";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { handleBeforeProviderRequest } from "../pi.ts";
+
 import { MISTRAL_IMAGE_PLACEHOLDER } from "../mistral-image-limit.ts";
+import { handleBeforeProviderRequest } from "../pi.ts";
 
 interface InternalChunk {
   type: string;

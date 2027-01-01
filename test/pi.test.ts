@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type {
-  BeforeProviderRequestEvent,
-  ExtensionAPI,
-  ExtensionContext,
+
+import {
+  type BeforeProviderRequestEvent,
+  createExtensionRuntime,
+  type Extension,
+  type ExtensionActions,
+  type ExtensionAPI,
+  type ExtensionContext,
+  type ExtensionContextActions,
+  type ExtensionError,
+  ExtensionRunner,
 } from "@earendil-works/pi-coding-agent";
-import registerPiExtension, { handleBeforeProviderRequest } from "../pi.ts";
+
 import { MISTRAL_IMAGE_PLACEHOLDER } from "../mistral-image-limit.ts";
+import registerPiExtension, { handleBeforeProviderRequest } from "../pi.ts";
 
 interface Chunk {
   type: string;
@@ -43,6 +51,55 @@ function eventWith(payload: unknown): BeforeProviderRequestEvent {
 
 function runHandler(payload: unknown, model: unknown): unknown {
   return handleBeforeProviderRequest(eventWith(payload), ctxWith(model));
+}
+
+function extensionWith(
+  path: string,
+  handler: typeof handleBeforeProviderRequest,
+): Extension {
+  const handlers = new Map([["before_provider_request", [handler]]]);
+  return {
+    path,
+    resolvedPath: path,
+    sourceInfo: {
+      path,
+      source: "test",
+      scope: "temporary",
+      origin: "top-level",
+    },
+    handlers: handlers as unknown as Extension["handlers"],
+    tools: new Map(),
+    messageRenderers: new Map(),
+    commands: new Map(),
+    flags: new Map(),
+    shortcuts: new Map(),
+  };
+}
+
+function runnerWith(extensions: Extension[], model: unknown): ExtensionRunner {
+  type RunnerArguments = ConstructorParameters<typeof ExtensionRunner>;
+  const runner = new ExtensionRunner(
+    extensions,
+    createExtensionRuntime(),
+    "/",
+    {} as unknown as RunnerArguments[3],
+    {} as unknown as RunnerArguments[4],
+  );
+  const contextActions: ExtensionContextActions = {
+    getModel: () => model as ReturnType<ExtensionContextActions["getModel"]>,
+    getScopedModels: () => [],
+    isIdle: () => true,
+    isProjectTrusted: () => true,
+    getSignal: () => undefined,
+    abort: () => {},
+    hasPendingMessages: () => false,
+    shutdown: () => {},
+    getContextUsage: () => undefined,
+    compact: () => {},
+    getSystemPrompt: () => "",
+  };
+  runner.bindCore({} as unknown as ExtensionActions, contextActions);
+  return runner;
 }
 
 function imageChunks(count: number): Chunk[] {
@@ -171,7 +228,7 @@ test("throws the validator TypeError for malformed matching payloads", () => {
       path: "payload.messages[0].content[0].imageUrl",
     },
   ];
-  for (const { name, payload, path } of cases) {
+  for (const { name, path, payload } of cases) {
     assert.throws(
       () => runHandler(payload, MATCHING_MODEL),
       (error: unknown) => {
@@ -223,4 +280,35 @@ test("transforms the payload at 101 images without mutating it", () => {
   assert.equal(countPlaceholders(transformed), 25);
   assert.equal(countImages(payload), 101);
   assert.equal(countPlaceholders(payload), 0);
+});
+
+test("ExtensionRunner reports a malformed payload and sends it unchanged", async () => {
+  const payload = { model: MATCHING_MODEL.id, messages: {} };
+  const snapshot = structuredClone(payload);
+  const laterPayloads: unknown[] = [];
+  const errors: ExtensionError[] = [];
+  const runner = runnerWith(
+    [
+      extensionWith("mistral-image-limit", handleBeforeProviderRequest),
+      extensionWith("later", (event) => {
+        laterPayloads.push(event.payload);
+        return undefined;
+      }),
+    ],
+    MATCHING_MODEL,
+  );
+  runner.onError((error) => {
+    errors.push(error);
+  });
+
+  const result = await runner.emitBeforeProviderRequest(payload);
+
+  assert.strictEqual(result, payload);
+  assert.deepEqual(payload, snapshot);
+  assert.equal(laterPayloads.length, 1);
+  assert.strictEqual(laterPayloads[0], payload);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0]?.extensionPath, "mistral-image-limit");
+  assert.equal(errors[0]?.event, "before_provider_request");
+  assert.equal(errors[0]?.error, "payload.messages must be an array");
 });

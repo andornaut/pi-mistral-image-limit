@@ -88,7 +88,7 @@ function payload(imageCount: number): Payload {
         role: "user",
         content: Array.from({ length: imageCount }, (_, index) => ({
           type: "image_url",
-          imageUrl: "data:image/png;base64," + index,
+          imageUrl: `data:image/png;base64,${index}`,
         })),
       },
     ],
@@ -122,17 +122,19 @@ it("scopes replacement to the exact provider, API, and model", async () => {
     model("mistral", "mistral-conversations", "other"),
   ];
 
-  for (const requestModel of nonmatching) {
-    const body = payload(101);
-    const original = structuredClone(body);
-    const result = await beforeProviderRequest(
-      { model: requestModel, payload: body },
-      api,
-      context,
-    );
-    assert.equal(result, undefined);
-    assert.deepEqual(body, original);
-  }
+  await Promise.all(
+    nonmatching.map(async (requestModel) => {
+      const body = payload(101);
+      const original = structuredClone(body);
+      const result = await beforeProviderRequest(
+        { model: requestModel, payload: body },
+        api,
+        context,
+      );
+      assert.equal(result, undefined);
+      assert.deepEqual(body, original);
+    }),
+  );
 });
 
 it("returns a request-local result and preserves a valid 100-image payload", async () => {

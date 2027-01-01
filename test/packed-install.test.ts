@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import type {
   BeforeProviderRequestEvent,
   ExtensionContext,
@@ -508,7 +509,7 @@ test(
           host.serve(HarnessPlugins, {
             compose: (table) =>
               new Map(
-                table.flatMap(({ value, plugin }) =>
+                table.flatMap(({ plugin, value }) =>
                   value.map(
                     (extension) =>
                       [extension.name, { value: extension, plugin }] as const,
@@ -615,6 +616,24 @@ test(
             >
           ).beforeProviderRequest;
           assert.equal(typeof beforeProviderRequest, "function");
+          const packedPayload = imagePayload(101);
+          const packedResult = await beforeProviderRequest(
+            {
+              model: {
+                provider: "mistral",
+                api: "mistral-conversations",
+                id: "mistral-5-flash",
+              } as Parameters<
+                GenerationHooks["beforeProviderRequest"]
+              >[0]["model"],
+              payload: packedPayload,
+            },
+            {} as Parameters<GenerationHooks["beforeProviderRequest"]>[1],
+            BACKGROUND_CONTEXT,
+          );
+          assert.ok(packedResult);
+          assert.equal(imageCount(packedResult.payload), 76);
+          assert.equal(imageCount(packedPayload), 101);
         } finally {
           await tested.close(BACKGROUND_CONTEXT);
         }
@@ -623,6 +642,8 @@ test(
       }
       assert.equal(fetchCalls, 0, "Loading made a fetch call");
     } finally {
+      // The test has no concurrent fetch writers; restore its stub after loaders close.
+      // eslint-disable-next-line require-atomic-updates
       globalThis.fetch = originalFetch;
       for (const [key, value] of savedEnvironment) {
         if (value === undefined) {
