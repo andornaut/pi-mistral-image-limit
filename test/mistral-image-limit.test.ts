@@ -170,13 +170,17 @@ for (const { imageCount, omissionCount } of boundaryCases) {
   });
 }
 
-test("matches only the exact Mistral provider, API, and model ID", () => {
+test("matches only the exact Mistral provider, API, and supported model IDs", () => {
   const matching = {
     provider: "mistral",
     api: "mistral-conversations",
     id: "mistral-5-flash",
   };
   assert.equal(isMistralImageLimitModel(matching), true);
+  assert.equal(
+    isMistralImageLimitModel({ ...matching, id: "mistral-5-nano" }),
+    true,
+  );
   assert.equal(
     isMistralImageLimitModel({ ...matching, name: "Mistral Flash" }),
     true,
@@ -186,6 +190,7 @@ test("matches only the exact Mistral provider, API, and model ID", () => {
     { ...matching, provider: "other" },
     { ...matching, api: "other" },
     { ...matching, id: "other" },
+    { ...matching, id: "mistral-5-0-nano" },
     { provider: "mistral", id: "mistral-5-flash" },
     null,
     [],

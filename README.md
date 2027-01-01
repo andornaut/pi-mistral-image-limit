@@ -1,6 +1,6 @@
 # Pi Mistral image limit
 
-WORKAROUND for [earendil-works/pi#10162](https://github.com/earendil-works/pi/issues/10162). This package caps image payloads only for provider `mistral`, API `mistral-conversations`, and model `mistral-5-flash`.
+WORKAROUND for [earendil-works/pi#10162](https://github.com/earendil-works/pi/issues/10162). This package caps image payloads only for provider `mistral`, API `mistral-conversations`, and models `mistral-5-flash` and `mistral-5-nano`.
 
 ## Behavior
 
@@ -42,7 +42,7 @@ The packed-install test also executes the standalone factory and loads the Roam 
 - Child sessions and subagents depend on inheriting or separately loading this package's resources.
 - The validated internal pre-wire payload shape can change across Pi upgrades. Unknown shapes are reported and the hook fails open.
 - Roam compaction bypasses this generation hook but sends serialized text without images, so it cannot exceed this image cap. Compaction or branching can move the prompt-cache boundary; cache keys are unchanged, so cache reuse can change.
-- Roam prompt-cache warming omits payload hooks on refresh. It is inactive for the bundled `mistral-5-flash` entry because that entry has no prompt-cache tier, but a model override or later catalog can enable it and send uncapped images.
+- Roam prompt-cache warming omits payload hooks on refresh. It is inactive for the bundled `mistral-5-flash` and `mistral-5-nano` entries because neither has a prompt-cache tier, but a model override or later catalog can enable it and send uncapped images.
 - This is an image-count limit only. Byte size, per-image size, and token limits remain unhandled.
 - Live Mistral validation requires separate explicit approval for the call and its cost.
 

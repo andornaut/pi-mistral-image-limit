@@ -30,7 +30,7 @@ export function isMistralImageLimitModel(model: unknown): boolean {
     isRecord(model) &&
     model.provider === "mistral" &&
     model.api === "mistral-conversations" &&
-    model.id === "mistral-5-flash"
+    (model.id === "mistral-5-flash" || model.id === "mistral-5-nano")
   );
 }
 

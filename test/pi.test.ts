@@ -172,6 +172,7 @@ test("ignores nonmatching models without validating payloads", () => {
     { ...MATCHING_MODEL, provider: "anthropic" },
     { ...MATCHING_MODEL, api: "openai-completions" },
     { ...MATCHING_MODEL, id: "mistral-5-large" },
+    { ...MATCHING_MODEL, id: "mistral-5-0-nano" },
     { provider: "mistral", id: "mistral-5-flash" },
     "mistral-5-flash",
   ];
@@ -280,6 +281,22 @@ test("transforms the payload at 101 images without mutating it", () => {
   assert.equal(countPlaceholders(transformed), 25);
   assert.equal(countImages(payload), 101);
   assert.equal(countPlaceholders(payload), 0);
+});
+
+test("transforms nano payloads and preserves the standalone model guard", () => {
+  const model = { ...MATCHING_MODEL, id: "mistral-5-nano" };
+  const payload = imagePayload(101, model.id);
+  const result = runHandler(payload, model);
+  assert.notStrictEqual(result, payload);
+  const transformed = result as Payload;
+  assert.equal(countImages(transformed), 76);
+  assert.equal(countPlaceholders(transformed), 25);
+  assert.equal(countImages(payload), 101);
+  assert.equal(countPlaceholders(payload), 0);
+  assert.strictEqual(
+    runHandler(imagePayload(101, "mistral-5-flash"), model),
+    undefined,
+  );
 });
 
 test("ExtensionRunner reports a malformed payload and sends it unchanged", async () => {

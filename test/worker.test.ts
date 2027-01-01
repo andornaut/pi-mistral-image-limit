@@ -120,6 +120,7 @@ it("scopes replacement to the exact provider, API, and model", async () => {
     model("other", "mistral-conversations", "mistral-5-flash"),
     model("mistral", "other", "mistral-5-flash"),
     model("mistral", "mistral-conversations", "other"),
+    model("mistral", "mistral-conversations", "mistral-5-0-nano"),
   ];
 
   await Promise.all(
@@ -185,6 +186,35 @@ it("caps a valid 101-image payload without mutating the request body", async () 
   assert.ok(repeated);
   assert.strictEqual(repeated.payload, replacement);
   assert.deepEqual(replacement, repeatedSnapshot);
+});
+
+it("caps nano with the same request-local transformation", async () => {
+  const beforeProviderRequest = generationHook(setupWorker().extensions);
+  const body = payload(101);
+  body.model = "mistral-5-nano";
+  const original = structuredClone(body);
+  const result = await beforeProviderRequest(
+    {
+      model: model("mistral", "mistral-conversations", "mistral-5-nano"),
+      payload: body,
+    },
+    api,
+    context,
+  );
+
+  assert.ok(result);
+  assert.deepEqual(Object.keys(result), ["payload"]);
+  assert.notStrictEqual(result.payload, body);
+  const replacement = result.payload as Payload;
+  assert.equal(imageCount(replacement), 76);
+  assert.equal(
+    chunks(replacement).filter(
+      (chunk) =>
+        chunk.type === "text" && chunk.text === MISTRAL_IMAGE_PLACEHOLDER,
+    ).length,
+    25,
+  );
+  assert.deepEqual(body, original);
 });
 
 it("reports malformed matching payloads with their exact path", async () => {
