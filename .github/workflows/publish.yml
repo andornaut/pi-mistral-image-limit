@@ -27,7 +27,7 @@ jobs:
       contents: write
     steps:
       - name: Publish release
-        uses: softprops/action-gh-release@v3.1.0
+        uses: softprops/action-gh-release@v3.1.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
