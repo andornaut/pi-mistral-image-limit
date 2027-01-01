@@ -32,6 +32,7 @@ const REQUIRED_PACKED_FILES = [
   "package.json",
   "plugin.json",
   "README.md",
+  "LICENSE",
 ];
 const PACK_TOOLING_FILES = [
   ".gitignore",

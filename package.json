@@ -2,6 +2,7 @@
   "name": "@andornaut/pi-mistral-image-limit",
   "version": "0.1.0",
   "description": "Shared Pi and Pi Roam workaround that caps Mistral image payloads per request.",
+  "license": "MIT",
   "keywords": [
     "pi-package",
     "pi-extension",
@@ -23,7 +24,8 @@
   "files": [
     "*.ts",
     "plugin.json",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=26.15.1"
