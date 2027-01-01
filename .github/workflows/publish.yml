@@ -44,8 +44,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      # npm trusted publishing exchanges this identity for a short-lived credential.
-      id-token: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
@@ -68,5 +66,7 @@ jobs:
           fi
           git merge-base --is-ancestor HEAD origin/main
       # Dependency and package scripts never run beside the publishing identity.
-      - name: Publish to npm
-        run: npm publish --access public --ignore-scripts
+      - name: Stage npm package with the bootstrap token
+        run: npm stage publish --access public --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
