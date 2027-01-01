@@ -35,9 +35,12 @@ const REQUIRED_PACKED_FILES = [
 ];
 const PACK_TOOLING_FILES = [
   ".gitignore",
+  ".husky/pre-commit",
+  ".lintstagedrc",
   ".markdownlint-cli2.yaml",
   ".nvmrc",
   "Makefile",
+  "eslint.config.base.mjs",
   "eslint.config.mjs",
   "package-lock.json",
   "tsconfig.json",

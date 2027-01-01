@@ -37,11 +37,12 @@ The packed-install test also executes the standalone factory and loads the Roam 
 ## Limitations
 
 - Omitted older images are unavailable to the model. The placeholder preserves position, not image content.
-- Pi hooks run in extension load order. Roam hooks compose in plugin-name order, with later additions appended. A later before-provider hook can add images after this cap.
+- Pi hooks run in extension load order. Roam hooks compose in plugin folder-path order, with later additions appended. A later before-provider hook can add images after this cap.
 - Standalone Pi also requires `payload.model === ctx.model.id`. Routed standalone requests can therefore be missed.
 - Child sessions and subagents depend on inheriting or separately loading this package's resources.
 - The validated internal pre-wire payload shape can change across Pi upgrades. Unknown shapes are reported and the hook fails open.
 - Roam compaction bypasses this generation hook but sends serialized text without images, so it cannot exceed this image cap. Compaction or branching can move the prompt-cache boundary; cache keys are unchanged, so cache reuse can change.
+- Roam prompt-cache warming omits payload hooks on refresh. It is inactive for the bundled `mistral-5-flash` entry because that entry has no prompt-cache tier, but a model override or later catalog can enable it and send uncapped images.
 - This is an image-count limit only. Byte size, per-image size, and token limits remain unhandled.
 - Live Mistral validation requires separate explicit approval for the call and its cost.
 
